@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ecebe7">
+<title>Aperçu 3D – carte A4 pliée</title>
+<style>
+  :root {
+    --bg: #ecebe7;
+    --panel: #fbfaf8;
+    --line: #dedbd4;
+    --text: #1d1d1f;
+    --muted: #6b6a66;
+    --accent: #2f5fd0;
+    --accent-weak: #e6ecfb;
+    --warn: #9a5b00;
+    --warn-bg: #fff4e0;
+    --fold: #e0245e;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    height: 100vh; height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
+  }
+  button, input { font: inherit; color: inherit; }
+
+  /* ---------- Viewer ---------- */
+  #viewer { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
+  #viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  #hint {
+    position: absolute; left: 12px; bottom: 12px; pointer-events: none;
+    font-size: 12px; color: var(--muted); background: rgba(255,255,255,.7);
+    padding: 4px 8px; border-radius: 6px; backdrop-filter: blur(4px);
+  }
+  #faceTag {
+    position: absolute; left: 12px; top: 12px; pointer-events: none;
+    font-size: 12px; font-weight: 600; color: var(--text); background: rgba(255,255,255,.75);
+    padding: 4px 8px; border-radius: 6px; backdrop-filter: blur(4px);
+  }
+
+  /* ---------- Panel ---------- */
+  #panel {
+    flex: 0 0 320px; width: 320px; height: 100%;
+    display: flex; flex-direction: column;
+    background: var(--panel); border-left: 1px solid var(--line);
+  }
+  #panelHead {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 16px 10px; border-bottom: 1px solid var(--line);
+  }
+  #panelHead h1 { font-size: 15px; margin: 0; flex: 1; }
+  #sheetToggle { display: none; }
+  #panelBody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 20px; }
+  section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+
+  /* Drop zones */
+  .drop {
+    display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: start;
+    padding: 8px; border: 1.5px dashed var(--line); border-radius: var(--radius);
+    background: #fff; transition: border-color .15s, background .15s;
+  }
+  .drop + .drop { margin-top: 10px; }
+  .drop.over { border-color: var(--accent); background: var(--accent-weak); }
+  .drop.busy { opacity: .6; pointer-events: none; }
+  .thumb {
+    position: relative; width: 112px; aspect-ratio: 297 / 210;
+    border-radius: 4px; overflow: hidden; background: #f1efea; border: 1px solid var(--line);
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: fill; display: block; }
+  .thumb .halves {
+    position: absolute; inset: auto 0 0 0; display: flex; font-size: 9px; line-height: 1;
+    color: #fff; background: rgba(0,0,0,.45);
+  }
+  .thumb .halves span { flex: 1; text-align: center; padding: 2px 0; }
+  .thumb .fold {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 0;
+    border-left: 1.5px dashed var(--fold); display: none;
+  }
+  body.show-fold .thumb .fold { display: block; }
+  .meta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .meta strong { font-size: 13px; }
+  .meta strong small { font-weight: 400; color: var(--muted); }
+  .fname { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta .row { display: flex; gap: 6px; margin-top: 2px; }
+  .warn {
+    grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--warn);
+    background: var(--warn-bg); border-radius: 6px; padding: 4px 8px;
+  }
+  .warn.err { color: #a1142c; background: #fde8ec; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 36px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer;
+    transition: background .12s, border-color .12s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover { background: #f4f3ef; }
+  .btn:active { background: #ebe9e3; }
+  .btn.sm { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { background: #2752b8; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn[aria-pressed="true"] { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 + .grid2 { margin-top: 8px; }
+
+  /* Slider */
+  .sliderHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .sliderHead output { font-variant-numeric: tabular-nums; font-weight: 600; }
+  input[type=range] { width: 100%; margin: 4px 0 12px; accent-color: var(--accent); height: 28px; }
+
+  /* Switches */
+  .switch {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 40px; cursor: pointer; user-select: none;
+  }
+  .switch small { display: block; color: var(--muted); font-size: 11px; }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track {
+    flex: 0 0 auto; position: relative; width: 40px; height: 24px; border-radius: 12px;
+    background: #cfccc4; transition: background .15s;
+  }
+  .switch .track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s;
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { transform: translateX(16px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .legend { font-size: 12px; color: var(--muted); margin: 0; }
+  .legend table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  .legend td, .legend th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+  .legend th { color: var(--text); font-weight: 600; }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 767px) {
+    body { flex-direction: column; }
+    #viewer { flex: 0 0 65vh; flex-basis: 65dvh; }
+    #panel {
+      flex: 1 1 auto; width: auto; height: auto; min-height: 0;
+      border-left: 0; border-top: 1px solid var(--line);
+      border-radius: 14px 14px 0 0; margin-top: -14px; position: relative; z-index: 2;
+      box-shadow: 0 -4px 16px rgba(0,0,0,.08);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    #panelHead { padding: 4px 8px 4px 16px; min-height: 52px; }
+    #sheetToggle { display: inline-flex; min-width: 44px; min-height: 44px; }
+    #sheetToggle svg { transition: transform .2s; }
+    body.sheet-collapsed #viewer { flex: 1 1 auto; }
+    body.sheet-collapsed #panel { flex: 0 0 auto; }
+    body.sheet-collapsed #panelBody { display: none; }
+    body.sheet-collapsed #sheetToggle svg { transform: rotate(180deg); }
+    .btn, .btn.sm { min-height: 44px; }
+    .switch { min-height: 48px; }
+    input[type=range] { height: 44px; }
+    #hint { display: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="show-fold">
+
+<div id="viewer">
+  <div id="faceTag">Couverture</div>
+  <div id="hint">Glisser : tourner · Molette / pincer : zoom</div>
+</div>
+
+<aside id="panel">
+  <header id="panelHead">
+    <h1>Aperçu carte pliée</h1>
+    <button id="sheetToggle" class="btn ghost" aria-expanded="true" aria-controls="panelBody" title="Replier / déplier">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </header>
+
+  <div id="panelBody">
+    <section>
+      <h2>Fichiers (A4 paysage)</h2>
+
+      <div class="drop" data-slot="ext">
+        <div class="thumb"><img alt=""><i class="fold"></i><div class="halves"><span>4e couv.</span><span>Couverture</span></div></div>
+        <div class="meta">
+          <strong>Extérieur <small>recto</small></strong>
+          <span class="fname">Déposer PDF, PNG ou JPG</span>
+          <div class="row">
+            <button class="btn sm pick" type="button">Choisir</button>
+            <button class="btn sm ghost clear" type="button" hidden>Retirer</button>
+          </div>
+        </div>
+        <p class="warn" hidden></p>
+        <input type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" hidden>
+      </div>
+
+      <div class="drop" data-slot="int">
+        <div class="thumb"><img alt=""><i class="fold"></i><div class="halves"><span>Int. gauche</span><span>Int. droit</span></div></div>
+        <div class="meta">
+          <strong>Intérieur <small>verso</small></strong>
+          <span class="fname">Déposer PDF, PNG ou JPG</span>
+          <div class="row">
+            <button class="btn sm pick" type="button">Choisir</button>
+            <button class="btn sm ghost clear" type="button" hidden>Retirer</button>
+          </div>
+        </div>
+        <p class="warn" hidden></p>
+        <input type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" hidden>
+      </div>
+    </section>
+
+    <section>
+      <h2>Vue</h2>
+      <div class="sliderHead"><label for="angle">Ouverture</label><output id="angleOut">0°</output></div>
+      <input id="angle" type="range" min="0" max="180" step="1" value="0">
+      <div class="grid2">
+        <button class="btn" data-preset="closed" type="button">Fermé</button>
+        <button class="btn" data-preset="back" type="button">Dos</button>
+        <button class="btn" data-preset="ajar" type="button">Entrouvert</button>
+        <button class="btn" data-preset="flat" type="button">Ouvert à plat</button>
+      </div>
+      <div class="grid2">
+        <button class="btn" id="animBtn" aria-pressed="false" type="button">▶ Animation</button>
+        <button class="btn primary" id="captureBtn" type="button">Capture PNG</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Options</h2>
+      <label class="switch"><span>Plastifié<small>Vernis brillant + liseré 3 mm</small></span><input type="checkbox" id="optLam"><span class="track"></span></label>
+      <label class="switch"><span>Ombres</span><input type="checkbox" id="optShadow" checked><span class="track"></span></label>
+      <label class="switch"><span>Retournement bord long<small>Simule la mauvaise option d'impression</small></span><input type="checkbox" id="optLong"><span class="track"></span></label>
+      <label class="switch"><span>Repère de pli<small>Ligne centrale en pointillés</small></span><input type="checkbox" id="optFold" checked><span class="track"></span></label>
+    </section>
+
+    <section>
+      <h2>Imposition</h2>
+      <p class="legend">Recto-verso, retournement bord court, pli vertical central.</p>
+      <div class="legend">
+        <table>
+          <tr><th></th><th>Face avant</th><th>Face arrière</th></tr>
+          <tr><td>Volet droit</td><td>Ext. droite (couv.)</td><td>Int. gauche</td></tr>
+          <tr><td>Volet gauche</td><td>Ext. gauche (dos)</td><td>Int. droite</td></tr>
+        </table>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= Config ================= */
+const PDFJS_VER = '4.10.38';
+const PDFJS_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VER}/build/pdf.min.mjs`;
+const PDFJS_WORKER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VER}/build/pdf.worker.min.mjs`;
+let pdfjsPromise = null;
+const loadPdfjs = () => pdfjsPromise ??= import(PDFJS_URL).then(m => {
+  m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  return m;
+}).catch(e => { pdfjsPromise = null; throw e; });
+
+const isMobile = matchMedia('(max-width: 767px)').matches || matchMedia('(pointer: coarse)').matches;
+const SHEET_W = isMobile ? 1400 : 2048;
+const SHEET_H = Math.round(SHEET_W * 210 / 297);
+const A4_RATIO = 297 / 210;
+
+// 1 unité = 100 mm
+const MM = 0.01;
+const W = 148 * MM, H = 210 * MM, T = 0.4 * MM, B = 3 * MM;
+const DEG = Math.PI / 180;
+const easeInOutCubic = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/* ================= Renderer / scène ================= */
+const viewer = document.getElementById('viewer');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+viewer.prepend(renderer.domElement);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeceae6);
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.3;
+controls.maxDistance = 12;
+controls.maxPolarAngle = Math.PI * 0.6;
+controls.target.set(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d3c8, 1.5));
+const key = new THREE.DirectionalLight(0xffffff, 1.9);
+key.position.set(2.5, 4.2, 3.5);
+key.castShadow = true;
+key.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 14 });
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.01;
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.9);
+fill.position.set(-3, 2, -3.5);
+scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.16 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -H / 2 - 0.0005;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ================= Carte ================= */
+// Volet droit (couverture) fixe sur x∈[0,W]. Volet gauche pivote autour de la charnière (x=0, z=-T/2).
+const card = new THREE.Group();
+scene.add(card);
+const flapGeo = new THREE.BoxGeometry(W, H, T);
+
+const rightFlap = new THREE.Mesh(flapGeo);
+rightFlap.position.set(W / 2, 0, 0);
+const hinge = new THREE.Group();
+hinge.position.set(0, 0, -T / 2);
+const leftFlap = new THREE.Mesh(flapGeo);
+leftFlap.position.set(-W / 2, 0, T / 2);
+hinge.add(leftFlap);
+card.add(rightFlap, hinge);
+for (const m of [rightFlap, leftFlap]) { m.castShadow = true; m.receiveShadow = true; }
+
+// Liseré de plastification (3 bords extérieurs, continu à la charnière)
+const lamMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.08,
+  clearcoat: 1, clearcoatRoughness: 0.1, depthWrite: false,
+});
+const lamHGeo = new THREE.BoxGeometry(W + B, B, T);
+const lamVGeo = new THREE.BoxGeometry(B, H + 2 * B, T);
+function addLamination(flap, outer) { // outer = +1 (bord extérieur vers +x local) ou -1
+  const g = new THREE.Group();
+  const top = new THREE.Mesh(lamHGeo, lamMat); top.position.set(outer * B / 2, H / 2 + B / 2, 0);
+  const bot = new THREE.Mesh(lamHGeo, lamMat); bot.position.set(outer * B / 2, -H / 2 - B / 2, 0);
+  const side = new THREE.Mesh(lamVGeo, lamMat); side.position.set(outer * (W / 2 + B / 2), 0, 0);
+  g.add(top, bot, side);
+  g.visible = false;
+  flap.add(g);
+  return g;
+}
+const lamGroups = [addLamination(rightFlap, 1), addLamination(leftFlap, -1)];
+
+// Repère de pli (pointillés), des deux côtés de chaque volet
+const foldMat = new THREE.LineDashedMaterial({ color: 0xe0245e, dashSize: 0.045, gapSize: 0.03 });
+const foldGeos = [];
+function addFoldLine(flap, x) {
+  const g = new THREE.Group();
+  for (const z of [T / 2 + 0.0008, -T / 2 - 0.0008]) {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, -H / 2, z), new THREE.Vector3(x, H / 2, z)]);
+    foldGeos.push(geo);
+    const line = new THREE.Line(geo, foldMat);
+    line.computeLineDistances();
+    g.add(line);
+  }
+  flap.add(g);
+  return g;
+}
+const foldGroups = [addFoldLine(rightFlap, -W / 2 + 0.0015), addFoldLine(leftFlap, W / 2 - 0.0015)];
+
+/* ================= État ================= */
+const state = {
+  angle: 0,
+  laminated: false,
+  longEdge: false,
+  sheets: { ext: null, int: null },   // canvas source normalisé (A4 paysage)
+  user: { ext: false, int: false },   // fichier utilisateur chargé ?
+  tex: { extL: null, extR: null, intL: null, intR: null },
+};
+
+/* ================= Textures ================= */
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+function makeTex(canvas) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  t.generateMipmaps = true; // WebGL2 : mipmaps complètes même en NPOT
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Découpe une feuille en 2 moitiés. rotate=true : feuille tournée de 180° (retournement bord long).
+function splitSheet(src, rotate) {
+  const w = src.width, h = src.height, hw = Math.floor(w / 2);
+  const half = sx => {
+    const c = makeCanvas(hw, h), g = c.getContext('2d');
+    if (rotate) { g.translate(hw, h); g.rotate(Math.PI); }
+    g.drawImage(src, sx, 0, hw, h, 0, 0, hw, h);
+    return c;
+  };
+  return rotate ? [half(w - hw), half(0)] : [half(0), half(w - hw)];
+}
+
+function applySheet(slot) {
+  const src = state.sheets[slot];
+  const [l, r] = splitSheet(src, slot === 'int' && state.longEdge);
+  const kL = slot + 'L', kR = slot + 'R';
+  state.tex[kL]?.dispose();
+  state.tex[kR]?.dispose();
+  state.tex[kL] = makeTex(l);
+  state.tex[kR] = makeTex(r);
+  assignMaps();
+}
+
+/* ================= Matériaux ================= */
+let edgeMat = null;
+let mats = { right: null, left: null };
+
+function makeFaceMat(map) {
+  return state.laminated
+    ? new THREE.MeshPhysicalMaterial({ map, roughness: 0.55, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.15 })
+    : new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
+}
+
+function buildMaterials() {
+  edgeMat?.dispose();
+  for (const arr of Object.values(mats)) arr?.slice(4).forEach(m => m.dispose());
+  edgeMat = state.laminated
+    ? new THREE.MeshPhysicalMaterial({ color: 0xf3f0e8, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.15 })
+    : new THREE.MeshStandardMaterial({ color: 0xf3f0e8, roughness: 0.9 });
+  // Ordre BoxGeometry : +X, -X, +Y, -Y, +Z (avant), -Z (arrière)
+  mats.right = [edgeMat, edgeMat, edgeMat, edgeMat, makeFaceMat(state.tex.extR), makeFaceMat(state.tex.intL)];
+  mats.left  = [edgeMat, edgeMat, edgeMat, edgeMat, makeFaceMat(state.tex.extL), makeFaceMat(state.tex.intR)];
+  rightFlap.material = mats.right;
+  leftFlap.material = mats.left;
+}
+
+function assignMaps() {
+  if (!mats.right) return;
+  mats.right[4].map = state.tex.extR; mats.right[5].map = state.tex.intL;
+  mats.left[4].map  = state.tex.extL; mats.left[5].map  = state.tex.intR;
+  requestRender();
+}
+
+/* ================= Placeholders ================= */
+const PH = {
+  ext: [
+    { bg: '#dbe5f1', fg: '#24466e', title: '4e de couverture', sub: 'Extérieur gauche · dos', n: '4' },
+    { bg: '#f4e1cd', fg: '#7a4314', title: 'Couverture', sub: 'Extérieur droit', n: '1' },
+  ],
+  int: [
+    { bg: '#dbeedd', fg: '#245c37', title: 'Intérieur gauche', sub: 'Verso · moitié gauche', n: '2' },
+    { bg: '#eedbeb', fg: '#6b2862', title: 'Intérieur droit', sub: 'Verso · moitié droite', n: '3' },
+  ],
+};
+
+function placeholderSheet(slot) {
+  const c = makeCanvas(SHEET_W, SHEET_H), g = c.getContext('2d');
+  const hw = SHEET_W / 2, h = SHEET_H, u = hw / 100;
+  PH[slot].forEach((p, i) => {
+    const x0 = i * hw, cx = x0 + hw / 2;
+    g.fillStyle = p.bg; g.fillRect(x0, 0, hw, h);
+    // zone de sécurité 5 mm
+    g.setLineDash([u * 1.6, u * 1.2]); g.lineWidth = u * 0.25; g.strokeStyle = p.fg + '55';
+    const m = hw * 5 / 148;
+    g.strokeRect(x0 + m, m, hw - 2 * m, h - 2 * m);
+    g.setLineDash([]);
+    g.fillStyle = p.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.globalAlpha = 0.1; g.font = `700 ${u * 60}px system-ui, sans-serif`; g.fillText(p.n, cx, h * 0.56);
+    g.globalAlpha = 1;
+    g.font = `700 ${u * 8.5}px system-ui, sans-serif`; g.fillText(p.title, cx, h * 0.47);
+    g.font = `500 ${u * 4.6}px system-ui, sans-serif`; g.globalAlpha = 0.75; g.fillText(p.sub, cx, h * 0.53);
+    g.font = `600 ${u * 4}px system-ui, sans-serif`; g.fillText('▲ HAUT', cx, h * 0.07);
+    g.font = `400 ${u * 3.4}px system-ui, sans-serif`; g.globalAlpha = 0.6;
+    g.fillText(slot === 'ext' ? 'Déposez le fichier Extérieur' : 'Déposez le fichier Intérieur', cx, h * 0.92);
+    // indicateur côté pli
+    g.globalAlpha = 0.7; g.font = `600 ${u * 3.4}px system-ui, sans-serif`;
+    g.save();
+    const fx = i === 0 ? x0 + hw - u * 4 : x0 + u * 4;
+    g.translate(fx, h / 2); g.rotate(i === 0 ? Math.PI / 2 : -Math.PI / 2);
+    g.fillText('pli', 0, 0);
+    g.restore();
+    g.globalAlpha = 1;
+  });
+  return c;
+}
+
+/* ================= Chargement fichiers ================= */
+const zones = {};
+document.querySelectorAll('.drop').forEach(el => {
+  const slot = el.dataset.slot;
+  const z = zones[slot] = {
+    el, slot,
+    img: el.querySelector('.thumb img'),
+    fname: el.querySelector('.fname'),
+    warn: el.querySelector('.warn'),
+    input: el.querySelector('input[type=file]'),
+    clear: el.querySelector('.clear'),
+    token: 0,
+  };
+  el.querySelector('.pick').addEventListener('click', () => z.input.click());
+  z.input.addEventListener('change', () => { if (z.input.files[0]) loadFile(slot, z.input.files[0]); z.input.value = ''; });
+  z.clear.addEventListener('click', () => resetSlot(slot));
+  el.addEventListener('dragenter', e => { e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); });
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('over');
+    const f = e.dataTransfer.files[0];
+    if (f) loadFile(slot, f);
+  });
+});
+// évite que le navigateur ouvre le fichier lâché hors zone
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => e.preventDefault());
+
+function setWarn(z, msgs, isErr = false) {
+  z.warn.textContent = msgs.join(' ');
+  z.warn.hidden = !msgs.length;
+  z.warn.classList.toggle('err', isErr);
+}
+
+function setThumb(z, sheet) {
+  const c = makeCanvas(336, Math.round(336 / A4_RATIO));
+  c.getContext('2d').drawImage(sheet, 0, 0, c.width, c.height);
+  z.img.src = c.toDataURL('image/jpeg', 0.82);
+  c.width = c.height = 0;
+}
+
+function normalizeSheet(src, sw, sh) {
+  if (Math.abs(sw - SHEET_W) <= 1 && Math.abs(sh - SHEET_H) <= 1 && src instanceof HTMLCanvasElement) return src;
+  const c = makeCanvas(SHEET_W, SHEET_H), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, SHEET_W, SHEET_H);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 0, 0, SHEET_W, SHEET_H);
+  if (src instanceof HTMLCanvasElement) src.width = src.height = 0;
+  return c;
+}
+
+async function rasterizePdf(file, warns) {
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  try {
+    if (doc.numPages > 1) warns.push(`PDF de ${doc.numPages} pages : seule la page 1 est utilisée.`);
+    const page = await doc.getPage(1);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: SHEET_W / vp1.width });
+    const c = makeCanvas(Math.round(vp.width), Math.round(vp.height));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: vp }).promise;
+    page.cleanup();
+    return { src: c, w: c.width, h: c.height, ratio: vp1.width / vp1.height };
+  } finally {
+    doc.destroy();
+  }
+}
+
+async function loadFile(slot, file) {
+  const z = zones[slot];
+  const token = ++z.token;
+  z.el.classList.add('busy');
+  z.fname.textContent = 'Rendu en cours…';
+  setWarn(z, []);
+  try {
+    const warns = [];
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    const isImg = /^image\/(png|jpeg)$/.test(file.type) || /\.(png|jpe?g)$/i.test(file.name);
+    let r;
+    if (isPdf) r = await rasterizePdf(file, warns);
+    else if (isImg) {
+      const bmp = await createImageBitmap(file);
+      r = { src: bmp, w: bmp.width, h: bmp.height, ratio: bmp.width / bmp.height };
+    } else throw new Error('Format non pris en charge (PDF, PNG ou JPG).');
+
+    if (r.ratio < 1) warns.push('Document en portrait : A4 paysage attendu, l\'image est étirée.');
+    else if (Math.abs(r.ratio - A4_RATIO) / A4_RATIO > 0.03) warns.push(`Ratio ${r.ratio.toFixed(2)} ≠ A4 paysage (1,41) : image étirée.`);
+
+    const sheet = normalizeSheet(r.src, r.w, r.h);
+    r.src.close?.();
+    if (token !== z.token) { sheet.width = sheet.height = 0; return; }
+
+    if (state.sheets[slot] && state.sheets[slot] !== sheet) state.sheets[slot].width = state.sheets[slot].height = 0;
+    state.sheets[slot] = sheet;
+    state.user[slot] = true;
+    applySheet(slot);
+    setThumb(z, sheet);
+    z.fname.textContent = file.name;
+    z.fname.title = file.name;
+    z.clear.hidden = false;
+    setWarn(z, warns);
+  } catch (err) {
+    console.error(err);
+    if (token !== z.token) return;
+    z.fname.textContent = state.user[slot] ? z.fname.title : 'Déposer PDF, PNG ou JPG';
+    setWarn(z, ['Échec du chargement : ' + (err?.message || err)], true);
+  } finally {
+    if (token === z.token) z.el.classList.remove('busy');
+  }
+}
+
+function resetSlot(slot) {
+  const z = zones[slot];
+  z.token++;
+  state.sheets[slot] && (state.sheets[slot].width = state.sheets[slot].height = 0);
+  state.sheets[slot] = placeholderSheet(slot);
+  state.user[slot] = false;
+  applySheet(slot);
+  setThumb(z, state.sheets[slot]);
+  z.fname.textContent = 'Déposer PDF, PNG ou JPG';
+  z.fname.title = '';
+  z.clear.hidden = true;
+  setWarn(z, []);
+  z.el.classList.remove('busy');
+}
+
+/* ================= Ouverture / caméra ================= */
+const angleInput = document.getElementById('angle');
+const angleOut = document.getElementById('angleOut');
+const faceTag = document.getElementById('faceTag');
+
+function setAngle(deg, fromSlider = false) {
+  deg = Math.min(180, Math.max(0, deg));
+  state.angle = deg;
+  const th = deg * DEG;
+  hinge.rotation.y = -(Math.PI - th); // 0° : volet gauche replié derrière la couverture
+  // garde la carte centrée sur la cible d'orbite
+  card.position.x = -(W / 2) * (1 + Math.cos(th)) / 2;
+  card.position.z = W * Math.sin(th) * 0.35;
+  card.position.y = state.laminated ? B : 0;
+  if (!fromSlider) angleInput.value = Math.round(deg);
+  angleOut.textContent = Math.round(deg) + '°';
+  requestRender();
+}
+
+// Distance pour cadrer une largeur/hauteur donnée
+function fitDistance(wid, hei) {
+  const vf = Math.tan(camera.fov * DEG / 2);
+  return Math.max((hei / 2) / vf, (wid / 2) / (vf * camera.aspect)) * 1.18;
+}
+
+const PRESETS = {
+  closed: { angle: 0,   az: 0.38,          polar: 1.36, wid: W + 0.25 },
+  back:   { angle: 0,   az: Math.PI + 0.38, polar: 1.36, wid: W + 0.25 },
+  ajar:   { angle: 110, az: 2.55,          polar: 1.22, wid: 2 * W * 0.85 },
+  flat:   { angle: 180, az: Math.PI,       polar: 1.42, wid: 2 * W + 0.2 },
+};
+
+let tween = null;   // préréglage animé
+let loop = null;    // animation en boucle
+const sph = new THREE.Spherical();
+
+function goPreset(name) {
+  stopLoop();
+  const p = PRESETS[name];
+  sph.setFromVector3(camera.position.clone().sub(controls.target));
+  let dAz = p.az - sph.theta;
+  dAz = Math.atan2(Math.sin(dAz), Math.cos(dAz)); // plus court chemin
+  const radius = THREE.MathUtils.clamp(fitDistance(p.wid, H + 0.3), controls.minDistance, controls.maxDistance);
+  tween = {
+    t0: performance.now(), dur: 600,
+    a0: state.angle, a1: p.angle,
+    th0: sph.theta, dth: dAz,
+    ph0: sph.phi, ph1: p.polar,
+    r0: sph.radius, r1: radius,
+  };
+  requestRender();
+}
+
+function stepTween(now) {
+  const k = Math.min(1, (now - tween.t0) / tween.dur), e = easeInOutCubic(k);
+  const lerp = THREE.MathUtils.lerp;
+  setAngle(lerp(tween.a0, tween.a1, e));
+  sph.set(lerp(tween.r0, tween.r1, e), lerp(tween.ph0, tween.ph1, e), tween.th0 + tween.dth * e);
+  camera.position.setFromSpherical(sph).add(controls.target);
+  camera.lookAt(controls.target);
+  if (k >= 1) { tween = null; controls.update(); return false; }
+  return true;
+}
+
+function startLoop() {
+  tween = null;
+  const to = state.angle > 90 ? 0 : 180;
+  loop = { from: state.angle, to, t0: performance.now(), dur: 1800 * Math.abs(to - state.angle) / 180 + 1, hold: 0 };
+  animBtn.setAttribute('aria-pressed', 'true');
+  animBtn.textContent = '■ Stop';
+  requestRender();
+}
+function stopLoop() {
+  if (!loop) return;
+  loop = null;
+  animBtn.setAttribute('aria-pressed', 'false');
+  animBtn.textContent = '▶ Animation';
+}
+function stepLoop(now) {
+  const k = Math.min(1, (now - loop.t0) / loop.dur);
+  setAngle(THREE.MathUtils.lerp(loop.from, loop.to, easeInOutCubic(k)));
+  if (k >= 1 && now - loop.t0 >= loop.dur + 450) {
+    loop.from = loop.to; loop.to = loop.to === 0 ? 180 : 0;
+    loop.t0 = now; loop.dur = 1800;
+  }
+}
+
+/* ================= Rendu à la demande ================= */
+let rafId = 0;
+function requestRender() { if (!rafId) rafId = requestAnimationFrame(frame); }
+
+const tmpV = new THREE.Vector3(), tmpN = new THREE.Vector3();
+function updateFaceTag() {
+  // face la plus visible = celle dont la normale pointe le plus vers la caméra
+  const faces = [
+    [rightFlap, 1, 'Couverture'], [rightFlap, -1, 'Intérieur gauche'],
+    [leftFlap, 1, '4e de couverture'], [leftFlap, -1, 'Intérieur droit'],
+  ];
+  let best = null, bestD = -Infinity, tags = [];
+  for (const [m, s, label] of faces) {
+    tmpN.set(0, 0, s).transformDirection(m.matrixWorld);
+    m.getWorldPosition(tmpV);
+    const d = tmpN.dot(tmpV.subVectors(camera.position, tmpV).normalize());
+    if (d > 0.25) tags.push(label);
+    if (d > bestD) { bestD = d; best = label; }
+  }
+  const visible = tags.filter(t => !(state.angle < 25 && (t === 'Intérieur gauche' || t === 'Intérieur droit')));
+  faceTag.textContent = (visible.length ? visible : [best]).join(' · ');
+}
+
+function frame(now) {
+  rafId = 0;
+  let active = false;
+  if (tween) active = stepTween(now) || active;
+  else if (loop) { stepLoop(now); active = true; }
+  if (!tween && controls.update()) active = true;
+  renderer.render(scene, camera);
+  updateFaceTag();
+  if (active) requestRender();
+}
+controls.addEventListener('change', requestRender);
+controls.addEventListener('start', () => { tween = null; });
+
+/* ================= Resize ================= */
+function resize() {
+  const w = viewer.clientWidth, h = viewer.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  requestRender();
+}
+new ResizeObserver(resize).observe(viewer);
+
+/* ================= UI ================= */
+const animBtn = document.getElementById('animBtn');
+angleInput.addEventListener('input', () => { stopLoop(); tween = null; setAngle(+angleInput.value, true); });
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => goPreset(b.dataset.preset)));
+animBtn.addEventListener('click', () => loop ? stopLoop() : startLoop());
+
+document.getElementById('optLam').addEventListener('change', e => {
+  state.laminated = e.target.checked;
+  lamGroups.forEach(g => g.visible = state.laminated);
+  buildMaterials();
+  setAngle(state.angle);
+});
+document.getElementById('optShadow').addEventListener('change', e => {
+  key.castShadow = e.target.checked;
+  ground.visible = e.target.checked;
+  requestRender();
+});
+document.getElementById('optLong').addEventListener('change', e => {
+  state.longEdge = e.target.checked;
+  applySheet('int');
+});
+document.getElementById('optFold').addEventListener('change', e => {
+  foldGroups.forEach(g => g.visible = e.target.checked);
+  document.body.classList.toggle('show-fold', e.target.checked);
+  requestRender();
+});
+
+document.getElementById('captureBtn').addEventListener('click', () => {
+  const pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(Math.max(pr, 2));
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png'); // même tâche que le rendu : buffer intact
+  renderer.setPixelRatio(pr);
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `apercu-carte-${Math.round(state.angle)}deg.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+const sheetToggle = document.getElementById('sheetToggle');
+sheetToggle.addEventListener('click', () => {
+  const collapsed = document.body.classList.toggle('sheet-collapsed');
+  sheetToggle.setAttribute('aria-expanded', String(!collapsed));
+});
+
+/* ================= Init ================= */
+state.sheets.ext = placeholderSheet('ext');
+state.sheets.int = placeholderSheet('int');
+applySheet('ext');
+applySheet('int');
+buildMaterials();
+setThumb(zones.ext, state.sheets.ext);
+setThumb(zones.int, state.sheets.int);
+resize();
+{
+  const p = PRESETS.closed;
+  sph.set(fitDistance(p.wid, H + 0.3), p.polar, p.az);
+  camera.position.setFromSpherical(sph);
+  controls.update();
+}
+setAngle(0);
+
+// debug / tests
+window.__card = { state, setAngle, goPreset, loadFile, renderer };
+</script>
+</body>
