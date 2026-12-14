@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ecebe7">
-<title>Aperçu 3D – carte A4 pliée</title>
+<title>3D Flyer – aperçu de carte pliée</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='64' height='64'><defs><linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%233d70e3'/><stop offset='1' stop-color='%232346a6'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='url%28%23bg%29'/><ellipse cx='33' cy='53' rx='20' ry='3' fill='%23000' opacity='.18'/><path d='M31 11 L14 17 L14 51 L31 50 Z' fill='%23bccdf5'/><path d='M31 11 L51 15 L51 53 L31 50 Z' fill='%23fff'/><path d='M31 13 V48' stroke='%23e0245e' stroke-width='2' stroke-dasharray='3 2.6' stroke-linecap='round'/></svg>">
 <style>
   :root {
     --bg: #ecebe7;
@@ -58,7 +59,9 @@
     display: flex; align-items: center; gap: 8px;
     padding: 14px 16px 10px; border-bottom: 1px solid var(--line);
   }
-  #panelHead h1 { font-size: 15px; margin: 0; flex: 1; }
+  #panelHead .logo { width: 30px; height: 30px; flex: 0 0 auto; }
+  #panelHead h1 { font-size: 15px; margin: 0; flex: 1; line-height: 1.15; }
+  #panelHead h1 small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
   #sheetToggle { display: none; }
   #panelBody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 20px; }
   section { padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -142,6 +145,27 @@
   .switch input:checked + .track::after { transform: translateX(16px); }
   .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  /* Partage */
+  .text {
+    width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; font-size: 13px;
+  }
+  .text:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .block { width: 100%; margin-top: 8px; }
+  #shareProg { width: 100%; height: 6px; margin-top: 8px; accent-color: var(--accent); }
+  #shareResult { margin-top: 10px; }
+  #shareResult .grid2 { margin-top: 8px; }
+  #shareSec .warn, #sharedInfo .warn { margin-top: 8px; }
+  #sharedInfo .name { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  #sharedInfo .sub { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+  .shared-only { display: none; }
+  body.shared .shared-only { display: block; }
+  body.shared .edit-only { display: none; }
+  #viewer .loading {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    font-weight: 600; color: var(--muted);
+  }
+
   .legend { font-size: 12px; color: var(--muted); margin: 0; }
   .legend table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   .legend td, .legend th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
@@ -165,7 +189,8 @@
     body.sheet-collapsed #panel { flex: 0 0 auto; }
     body.sheet-collapsed #panelBody { display: none; }
     body.sheet-collapsed #sheetToggle svg { transform: rotate(180deg); }
-    .btn, .btn.sm { min-height: 44px; }
+    .btn, .btn.sm, .text { min-height: 44px; }
+    .text { font-size: 16px; } /* évite le zoom auto iOS */
     .switch { min-height: 48px; }
     input[type=range] { height: 44px; }
     #hint { display: none; }
@@ -189,14 +214,23 @@
 
 <aside id="panel">
   <header id="panelHead">
-    <h1>Aperçu carte pliée</h1>
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d70e3"/><stop offset="1" stop-color="#2346a6"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#logoBg)"/><ellipse cx="33" cy="53" rx="20" ry="3" fill="#000" opacity=".18"/><path d="M31 11 L14 17 L14 51 L31 50 Z" fill="#bccdf5"/><path d="M31 11 L51 15 L51 53 L31 50 Z" fill="#fff"/><path d="M31 13 V48" stroke="#e0245e" stroke-width="2" stroke-dasharray="3 2.6" stroke-linecap="round"/></svg>
+    <h1>3D Flyer<small>Aperçu de carte pliée</small></h1>
     <button id="sheetToggle" class="btn ghost" aria-expanded="true" aria-controls="panelBody" title="Replier / déplier">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
     </button>
   </header>
 
   <div id="panelBody">
-    <section>
+    <section id="sharedInfo" class="shared-only">
+      <h2>Aperçu partagé</h2>
+      <p class="name" id="sharedName">Chargement…</p>
+      <p class="sub" id="sharedSub"></p>
+      <p class="warn" id="sharedWarn" hidden></p>
+      <a class="btn block" id="newPreview" href="./">Créer mon propre aperçu</a>
+    </section>
+
+    <section class="edit-only">
       <h2>Fichiers (A4 paysage)</h2>
 
       <div class="drop" data-slot="ext">
@@ -228,6 +262,22 @@
       </div>
     </section>
 
+    <section id="shareSec" class="edit-only">
+      <h2>Partager</h2>
+      <input id="shareName" class="text" type="text" maxlength="60" placeholder="Nom de l'aperçu (optionnel)" autocomplete="off">
+      <button class="btn primary block" id="shareBtn" type="button">Créer un lien de partage</button>
+      <progress id="shareProg" max="1" value="0" hidden></progress>
+      <div id="shareResult" hidden>
+        <input id="shareUrl" class="text" type="text" readonly>
+        <div class="grid2">
+          <button class="btn" id="copyBtn" type="button">Copier</button>
+          <button class="btn" id="nativeShareBtn" type="button">Ouvrir</button>
+        </div>
+      </div>
+      <p class="warn" id="shareWarn" hidden></p>
+      <p class="legend" style="margin-top:8px">Enregistre les fichiers et les réglages actuels (vue, options). Toute personne ayant le lien peut voir l'aperçu.</p>
+    </section>
+
     <section>
       <h2>Vue</h2>
       <div class="sliderHead"><label for="angle">Ouverture</label><output id="angleOut">0°</output></div>
@@ -240,7 +290,7 @@
       </div>
       <div class="grid2">
         <button class="btn" id="animBtn" aria-pressed="false" type="button">▶ Animation</button>
-        <button class="btn primary" id="captureBtn" type="button">Capture PNG</button>
+        <button class="btn" id="captureBtn" type="button">Capture PNG</button>
       </div>
     </section>
 
@@ -279,6 +329,26 @@ const loadPdfjs = () => pdfjsPromise ??= import(PDFJS_URL).then(m => {
   m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   return m;
 }).catch(e => { pdfjsPromise = null; throw e; });
+
+/* ================= Firebase (chargé à la demande) ================= */
+const FB_VER = '13.5.0';
+const firebaseConfig = {
+  apiKey: 'AIzaSyBKRhgdofoYyX1V7FYm6IehgcBDjfjeLz8',
+  authDomain: 'dflyer-70e35.firebaseapp.com',
+  projectId: 'dflyer-70e35',
+  storageBucket: 'dflyer-70e35.firebasestorage.app',
+  messagingSenderId: '792709160992',
+  appId: '1:792709160992:web:3f019764578fe0e556dc45',
+};
+let fbPromise = null;
+const loadFirebase = () => fbPromise ??= Promise.all([
+  import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`),
+  import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-storage.js`),
+]).then(([fa, st]) => ({ st, storage: st.getStorage(fa.initializeApp(firebaseConfig)) }))
+  .catch(e => { fbPromise = null; throw e; });
+
+const MAX_UPLOAD = 25 * 1024 * 1024;
+const ID_RE = /^[a-z0-9-]{6,60}$/;
 
 const isMobile = matchMedia('(max-width: 767px)').matches || matchMedia('(pointer: coarse)').matches;
 const SHEET_W = isMobile ? 1400 : 2048;
@@ -393,6 +463,7 @@ const state = {
   longEdge: false,
   sheets: { ext: null, int: null },   // canvas source normalisé (A4 paysage)
   user: { ext: false, int: false },   // fichier utilisateur chargé ?
+  files: { ext: null, int: null },    // fichier original (pour le partage)
   tex: { extL: null, extR: null, intL: null, intR: null },
 };
 
@@ -604,6 +675,8 @@ async function loadFile(slot, file) {
     if (state.sheets[slot] && state.sheets[slot] !== sheet) state.sheets[slot].width = state.sheets[slot].height = 0;
     state.sheets[slot] = sheet;
     state.user[slot] = true;
+    state.files[slot] = file;
+    invalidateShare();
     applySheet(slot);
     setThumb(z, sheet);
     z.fname.textContent = file.name;
@@ -626,6 +699,8 @@ function resetSlot(slot) {
   state.sheets[slot] && (state.sheets[slot].width = state.sheets[slot].height = 0);
   state.sheets[slot] = placeholderSheet(slot);
   state.user[slot] = false;
+  state.files[slot] = null;
+  invalidateShare();
   applySheet(slot);
   setThumb(z, state.sheets[slot]);
   z.fname.textContent = 'Déposer PDF, PNG ou JPG';
@@ -815,6 +890,163 @@ sheetToggle.addEventListener('click', () => {
   sheetToggle.setAttribute('aria-expanded', String(!collapsed));
 });
 
+/* ================= Partage ================= */
+const $ = id => document.getElementById(id);
+const shareBtn = $('shareBtn'), shareProg = $('shareProg'), shareWarn = $('shareWarn');
+const shareResult = $('shareResult'), shareUrl = $('shareUrl'), copyBtn = $('copyBtn'), nativeShareBtn = $('nativeShareBtn');
+const TOGGLES = { laminated: 'optLam', shadows: 'optShadow', longEdge: 'optLong', fold: 'optFold' };
+const KIND = { pdf: ['pdf', 'application/pdf'], png: ['png', 'image/png'], jpg: ['jpg', 'image/jpeg'], jpeg: ['jpg', 'image/jpeg'] };
+
+function showMsg(el, msg, isErr = false) {
+  el.textContent = msg || '';
+  el.hidden = !msg;
+  el.classList.toggle('err', isErr);
+}
+function invalidateShare() { shareResult.hidden = true; }
+
+function randomId(n) {
+  const a = 'abcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), x => a[x % a.length]).join('');
+}
+function slugify(s) {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+function fileKind(f) {
+  const byType = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' }[f.type];
+  return KIND[byType || (f.name.split('.').pop() || '').toLowerCase()];
+}
+function shareLink(id) { return `${location.origin}${location.pathname}?p=${id}`; }
+
+async function createShare() {
+  showMsg(shareWarn, '');
+  const slots = ['ext', 'int'].filter(s => state.files[s]);
+  if (!slots.length) return showMsg(shareWarn, 'Charge au moins un fichier avant de partager.', true);
+  for (const s of slots) {
+    if (state.files[s].size > MAX_UPLOAD) return showMsg(shareWarn, `${state.files[s].name} dépasse 25 Mo.`, true);
+    if (!fileKind(state.files[s])) return showMsg(shareWarn, `Format non pris en charge : ${state.files[s].name}`, true);
+  }
+  const name = $('shareName').value.trim();
+  const slug = slugify(name);
+  const id = (slug ? slug + '-' : '') + randomId(8);
+  const base = `previews/${id}`;
+
+  shareBtn.disabled = true; shareBtn.textContent = 'Envoi…';
+  shareProg.hidden = false; shareProg.value = 0;
+  invalidateShare();
+  try {
+    const { st, storage } = await loadFirebase();
+    sph.setFromVector3(camera.position.clone().sub(controls.target));
+    const meta = {
+      v: 1, name, created: new Date().toISOString(),
+      files: {},
+      settings: Object.fromEntries(Object.entries(TOGGLES).map(([k, el]) => [k, $(el).checked])),
+      angle: Math.round(state.angle),
+      camera: { r: +sph.radius.toFixed(3), phi: +sph.phi.toFixed(4), theta: +sph.theta.toFixed(4) },
+    };
+    const total = slots.reduce((n, s) => n + state.files[s].size, 0);
+    const done = {};
+    const tasks = slots.map(s => {
+      const f = state.files[s], [ext, type] = fileKind(f);
+      const path = `${base}/${s}.${ext}`;
+      meta.files[s] = { path, name: f.name, type };
+      const task = st.uploadBytesResumable(st.ref(storage, path), f, {
+        contentType: type, cacheControl: 'public, max-age=31536000, immutable',
+      });
+      task.on('state_changed', snap => {
+        done[s] = snap.bytesTransferred;
+        shareProg.value = Object.values(done).reduce((a, b) => a + b, 0) / total;
+      });
+      return task;
+    });
+    await Promise.all(tasks);
+    // meta.json en dernier : sa présence = aperçu complet
+    await st.uploadString(st.ref(storage, `${base}/meta.json`), JSON.stringify(meta), 'raw', {
+      contentType: 'application/json', cacheControl: 'public, max-age=31536000, immutable',
+    });
+    shareUrl.value = shareLink(id);
+    shareResult.hidden = false;
+    nativeShareBtn.textContent = navigator.share ? 'Partager…' : 'Ouvrir';
+    if (location.protocol === 'file:') showMsg(shareWarn, 'App ouverte en local (file://) : le lien ne fonctionnera qu\'une fois l\'app hébergée.');
+    shareUrl.select();
+  } catch (err) {
+    console.error(err);
+    const code = err?.code || '';
+    const notFound = code === 'storage/unknown' && /not found/i.test(err?.customData?.serverResponse || err?.message || '');
+    showMsg(shareWarn, code === 'storage/unauthorized' ? 'Envoi refusé par Firebase (règles de sécurité Storage).'
+      : notFound ? 'Firebase Storage n\'est pas activé sur ce projet (bucket introuvable).'
+      : 'Échec de l\'envoi : ' + (err?.message || err), true);
+  } finally {
+    shareBtn.disabled = false; shareBtn.textContent = 'Créer un lien de partage';
+    shareProg.hidden = true;
+  }
+}
+
+shareBtn.addEventListener('click', createShare);
+copyBtn.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(shareUrl.value); }
+  catch { shareUrl.select(); document.execCommand('copy'); }
+  copyBtn.textContent = 'Copié ✓';
+  setTimeout(() => copyBtn.textContent = 'Copier', 1500);
+});
+nativeShareBtn.addEventListener('click', () => {
+  if (navigator.share) navigator.share({ title: $('shareName').value || 'Aperçu de carte', url: shareUrl.value }).catch(() => {});
+  else open(shareUrl.value, '_blank', 'noopener');
+});
+
+async function openShared(id) {
+  document.body.classList.add('shared');
+  const loading = document.createElement('div');
+  loading.className = 'loading'; loading.textContent = 'Chargement de l\'aperçu…';
+  viewer.appendChild(loading);
+  try {
+    if (!ID_RE.test(id)) throw Object.assign(new Error(), { code: 'storage/object-not-found' });
+    const { st, storage } = await loadFirebase();
+    const raw = await st.getBytes(st.ref(storage, `previews/${id}/meta.json`), 64 * 1024);
+    const meta = JSON.parse(new TextDecoder().decode(raw));
+    $('sharedName').textContent = meta.name || 'Aperçu sans titre';
+    document.title = (meta.name ? meta.name + ' – ' : '') + '3D Flyer';
+    const d = meta.created ? new Date(meta.created) : null;
+    $('sharedSub').textContent = [
+      d && !isNaN(d) ? 'Créé le ' + d.toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '',
+      Object.values(meta.files || {}).map(f => f.name).join(' · '),
+    ].filter(Boolean).join(' — ');
+
+    for (const [k, el] of Object.entries(TOGGLES)) {
+      if (typeof meta.settings?.[k] === 'boolean' && $(el).checked !== meta.settings[k]) {
+        $(el).checked = meta.settings[k];
+        $(el).dispatchEvent(new Event('change'));
+      }
+    }
+    if (meta.camera) {
+      const c = meta.camera;
+      sph.set(THREE.MathUtils.clamp(+c.r || 5, controls.minDistance, controls.maxDistance),
+        THREE.MathUtils.clamp(+c.phi || 1.3, 0.05, controls.maxPolarAngle), +c.theta || 0);
+      camera.position.setFromSpherical(sph).add(controls.target);
+      controls.update();
+    }
+    setAngle(+meta.angle || 0);
+
+    await Promise.all(['ext', 'int'].map(async s => {
+      const f = meta.files?.[s];
+      if (!f || typeof f.path !== 'string' || !f.path.startsWith(`previews/${id}/${s}.`)) return;
+      const blob = await st.getBlob(st.ref(storage, f.path));
+      await loadFile(s, new File([blob], f.name || s, { type: f.type || blob.type }));
+    }));
+    const errs = Object.values(zones).map(z => !z.warn.hidden && z.warn.classList.contains('err') ? z.warn.textContent : '').filter(Boolean);
+    if (errs.length) showMsg($('sharedWarn'), errs.join(' '), true);
+  } catch (err) {
+    console.error(err);
+    $('sharedName').textContent = 'Aperçu indisponible';
+    showMsg($('sharedWarn'), err?.code === 'storage/object-not-found'
+      ? 'Ce lien ne correspond à aucun aperçu.'
+      : 'Impossible de charger l\'aperçu : ' + (err?.message || err), true);
+  } finally {
+    loading.remove();
+    requestRender();
+  }
+}
+
 /* ================= Init ================= */
 state.sheets.ext = placeholderSheet('ext');
 state.sheets.int = placeholderSheet('int');
@@ -831,6 +1063,9 @@ resize();
   controls.update();
 }
 setAngle(0);
+
+const sharedId = new URLSearchParams(location.search).get('p');
+if (sharedId) openShared(sharedId);
 
 // debug / tests
 window.__card = { state, setAngle, goPreset, loadFile, renderer };

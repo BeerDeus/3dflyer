@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Aperçus partagés : lecture par lien, écriture unique (aucune modif/suppression), pas de listing.
+    match /previews/{id}/{file} {
+      allow get: if true;
+      allow list, update, delete: if false;
+      allow create: if id.matches('[a-z0-9-]{6,60}')
+        && request.resource.size < 25 * 1024 * 1024
+        && (
+             (file.matches('(ext|int)[.]pdf') && request.resource.contentType == 'application/pdf')
+          || (file.matches('(ext|int)[.]png') && request.resource.contentType == 'image/png')
+          || (file.matches('(ext|int)[.]jpg') && request.resource.contentType == 'image/jpeg')
+          || (file == 'meta.json' && request.resource.contentType == 'application/json'
+              && request.resource.size < 64 * 1024)
+        );
+    }
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
